@@ -1,5 +1,5 @@
 import { parseChord, findCadences, voiceLead, transposeChord, keyDistance,
-         midiToName, chordVoicing, guideToneVoices } from './theory.js';
+         midiToName, chordVoicing, guideToneVoices, guideToneLine } from './theory.js';
 
 const KEYS = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
 const PER_ROW = 4;                 // measures per line, like a printed chart
@@ -115,7 +115,8 @@ function render() {
   const { song, shift } = state;
   const chords = flatten(song, shift);
   const cadences = findCadences(chords, { includeUnresolved: $('showUnresolved').checked });
-  const line = voiceLead(chords);
+  const voices = guideToneVoices(chords);
+  const line = guideToneLine(voices);
   const { rows, startsSection } = buildRows(song);
 
   Object.assign(state, { chords, line, cadences, rows });
@@ -152,7 +153,6 @@ function render() {
     </div>`;
   }).join('');
 
-  const voices = guideToneVoices(chords);
   state.byBar = byBar; state.voices = voices;
   drawStaff(chords, line, rows, byBar, voices);
 
@@ -180,12 +180,8 @@ function staffNotes(chord, vlMidi, showAll, voices) {
   // `voices` comes from guideToneVoices: already octave-placed so each of the
   // two lines moves at most a whole step, which is why the stacking flips
   // between 3-over-7 and 7-over-3 as the changes move.
-  const picked = (voices ?? []).slice();
-  if (vlMidi != null && !picked.some((v) => v.midi % 12 === vlMidi % 12)) {
-    const vl = chordVoicing(chord).find((v) => v.midi % 12 === vlMidi % 12);
-    if (vl) picked.push({ ...vl, midi: vl.midi });
-  }
-  return picked.sort((a, b) => a.midi - b.midi);
+  // The played line is one of these two voices, so there is nothing to append.
+  return (voices ?? []).slice().sort((a, b) => a.midi - b.midi);
 }
 
 // Beat split for measures holding more than one chord.

@@ -144,31 +144,11 @@ export function findCadences(chords, { includeUnresolved = true } = {}) {
   return kept.sort((a, b) => a.start - b.start).map(({ score, ...c }) => c);
 }
 
-/** The midi note with pitch class `pc` nearest to `ref`. */
-function nearestMidi(pc, ref) {
-  let best = null;
-  for (const cand of [ref - (((ref % 12) - pc + 12) % 12),
-                      ref + ((pc - (ref % 12) + 12) % 12)]) {
-    if (best == null || Math.abs(cand - ref) < Math.abs(best - ref)) best = cand;
-  }
-  return best;
-}
-
-/** The two guide tones of a chord, with fallbacks for triads/6ths/sus. */
-function guidePair(chord) {
-  const v = chordVoicing(chord);
-  let g = v.filter((x) => x.guide);
-  if (g.length < 2) {
-    // The 6th stands in for a missing 7th (6 chords), the 4th for a missing
-    // 3rd (sus chords); the 5th is a last resort. Order matters: falling back
-    // to the 5th when a 6th exists breaks the stepwise motion of the line.
-    const extra = [6, 4, 5]
-      .map((d) => v.find((x) => !x.guide && x.degree === d))
-      .filter(Boolean);
-    g = g.concat(extra).slice(0, 2);
-  }
-  return g;
-}
+// Preference when a guide tone has to be swapped out to keep the line smooth.
+// 3rd and 7th are free; the 6th stands in for a missing 7th, the 4th for a
+// missing 3rd. Colour tones are allowed but cost something. Root and 5th are
+// last resorts because they say least about the harmony.
+const PAIR_COST = { 3: 0, 7: 0, 6: 0.35, 9: 1.1, 13: 1.1, 4: 1.2, 11: 2.0, 5: 2.0, 1: 2.4 };
 
 /**
  * Two smooth guide-tone lines through the changes. Each chord contributes its
@@ -176,45 +156,94 @@ function guidePair(chord) {
  * tone belongs to, so that neither voice moves more than it has to. This is
  * what makes the display alternate 3-over-7 / 7-over-3 the way a player would.
  */
-export function guideToneVoices(chords) {
-  const out = [];
-  let prev = null;
-
-  for (const chord of chords) {
-    if (!chord) { out.push([]); continue; }
-    const pair = guidePair(chord);
-    if (!pair.length) { out.push([]); prev = null; continue; }
-
-    let placed;
-    if (pair.length === 1) {
-      const ref = prev ? prev[0].midi : 64;
-      placed = [{ ...pair[0], midi: nearestMidi(pair[0].pc, ref) }];
-    } else if (!prev || prev.length < 2) {
-      // Seed both voices near the middle of the staff.
-      const options = [[0, 1], [1, 0]].map(([a, b]) => {
-        const lo = nearestMidi(pair[a].pc, 62);
-        let hi = nearestMidi(pair[b].pc, 67);
-        if (hi <= lo) hi += 12;
-        return { cost: Math.abs(lo - 62) + Math.abs(hi - 67),
-                 placed: [{ ...pair[a], midi: lo }, { ...pair[b], midi: hi }] };
-      });
-      placed = options.sort((x, y) => x.cost - y.cost)[0].placed;
-    } else {
-      // Try both tone-to-voice assignments and keep the smoother one.
-      const options = [[0, 1], [1, 0]].map(([a, b]) => {
-        const m1 = nearestMidi(pair[a].pc, prev[0].midi);
-        const m2 = nearestMidi(pair[b].pc, prev[1].midi);
-        return { cost: Math.abs(m1 - prev[0].midi) + Math.abs(m2 - prev[1].midi),
-                 placed: [{ ...pair[a], midi: m1 }, { ...pair[b], midi: m2 }] };
-      });
-      placed = options.sort((x, y) => x.cost - y.cost)[0].placed;
-      if (placed.length === 2 && placed[0].midi === placed[1].midi) placed[1].midi += 12;
+/** Every playable two-note stacking of a chord inside the staff range. */
+function pairStates(chord, lo, hi) {
+  const tones = [];
+  for (const [deg, semi] of Object.entries(chord.degrees)) {
+    const d = Number(deg);
+    const cost = PAIR_COST[d] ?? 2.2;
+    const pc = (chord.root + semi) % 12;
+    for (let midi = lo; midi <= hi; midi++) {
+      if (midi % 12 === pc) tones.push({ midi, degree: d, pc, cost, guide: d === 3 || d === 7 });
     }
-
-    prev = placed;
-    out.push(placed.map((p) => ({ ...p, name: midiToName(p.midi, chord) })));
   }
+  const states = [];
+  for (const a of tones) {
+    for (const b of tones) {
+      // Keep the pair between a 2nd and an octave apart: closer reads as a
+      // cluster, wider stops looking like one voicing.
+      const gap = b.midi - a.midi;
+      if (gap < 2 || gap > 12) continue;
+      if (a.degree === b.degree) continue;
+      states.push({ notes: [a, b], cost: a.cost + b.cost });
+    }
+  }
+  return states;
+}
+
+/** Motion penalty. A whole step is free-ish; anything larger is punished hard. */
+function stepCost(d) {
+  const x = Math.abs(d);
+  return x <= 2 ? x * 0.4 : 8 + (x - 2) * 4;
+}
+
+export function guideToneVoices(chords, { lo = 55, hi = 79, center = 67 } = {}) {
+  const seq = chords.map((c) => c || null);
+  const idx = seq.map((c, i) => (c ? i : -1)).filter((i) => i >= 0);
+  if (!idx.length) return seq.map(() => []);
+
+  // Viterbi over stacked pairs. Choosing both notes jointly is what lets the
+  // optimiser swap a guide tone for a colour tone when the 3rd and 7th alone
+  // would force a leap, and flip the stacking between 3-over-7 and 7-over-3.
+  let layer = pairStates(seq[idx[0]], lo, hi).map((s) => ({
+    ...s,
+    total: s.cost + Math.abs((s.notes[0].midi + s.notes[1].midi) / 2 - center) * 0.12,
+    prev: null,
+  }));
+
+  for (let k = 1; k < idx.length; k++) {
+    const states = pairStates(seq[idx[k]], lo, hi);
+    layer = states.map((s) => {
+      let best = null;
+      for (const p of layer) {
+        const move = stepCost(s.notes[0].midi - p.notes[0].midi)
+                   + stepCost(s.notes[1].midi - p.notes[1].midi);
+        const total = p.total + s.cost + move;
+        if (!best || total < best.total) best = { total, prev: p };
+      }
+      return { ...s, total: best.total, prev: best.prev };
+    });
+  }
+
+  let node = layer.reduce((a, b) => (a.total <= b.total ? a : b));
+  const chain = [];
+  while (node) { chain.unshift(node); node = node.prev; }
+
+  const out = seq.map(() => []);
+  chain.forEach((s, k) => {
+    const chord = seq[idx[k]];
+    out[idx[k]] = s.notes.map((n) => ({ ...n, name: midiToName(n.midi, chord) }));
+  });
   return out;
+}
+
+/**
+ * The line to play and highlight, taken from the two guide-tone voices rather
+ * than optimised separately. Keeping it inside the displayed pair guarantees
+ * the highlight always lands on a note that is actually drawn, and that no
+ * third stray notehead appears.
+ */
+export function guideToneLine(voices) {
+  const score = [0, 1].map((v) => voices.reduce((acc, pair) => {
+    const n = pair[v];
+    if (!n) return acc;
+    return acc + (n.guide ? 1 : 0);
+  }, 0));
+  const pick = score[1] > score[0] ? 1 : 0;
+  return voices.map((pair) => {
+    const n = pair[pick] ?? pair[0];
+    return n ? { midi: n.midi, name: n.name, degree: n.degree } : null;
+  });
 }
 
 /** Transpose a parsed chord by `n` semitones. Roots are pitch classes, so this is cheap. */
