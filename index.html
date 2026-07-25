@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Guide Tones</title>
+<meta name="theme-color" content="#e8481f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Guide Tones">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+
+<div class="grain"></div>
+
+<header>
+  <div class="rule"><span class="diamond"></span></div>
+  <h1>Guide&nbsp;Tones</h1>
+  <p class="tagline">Voice Leading Through The Changes</p>
+  <div class="rule"><span class="diamond"></span></div>
+</header>
+
+<nav class="controls">
+  <label class="ctl">
+    <span>Tune</span>
+    <select id="song"></select>
+  </label>
+  <label class="ctl">
+    <span>Key</span>
+    <select id="key"></select>
+  </label>
+  <label class="ctl toggle">
+    <input type="checkbox" id="showUnresolved" checked>
+    <span>Show unresolved&nbsp;ii&#8209;V</span>
+  </label>
+  <label class="ctl toggle">
+    <input type="checkbox" id="showAllTones">
+    <span>All chord tones</span>
+  </label>
+  <button id="play" class="play">
+    <span class="glyph">&#9654;</span><span class="label">Play Line</span>
+  </button>
+</nav>
+
+<main>
+  <section class="panel">
+    <h2>The Line</h2>
+    <p class="hint">
+      The two guide tones of each chord, the 3rd and the 7th, laid out measure
+      by measure. Each voice moves by at most a whole step, so the stacking
+      flips between 3&#8209;over&#8209;7 and 7&#8209;over&#8209;3 as the changes
+      move. The note the voice&nbsp;leading takes is drawn in red.
+    </p>
+    <div id="staff" class="staff"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Changes</h2>
+    <p class="hint">
+      Four measures to a line. Each new section starts at the left.
+    </p>
+    <div id="chart" class="chart"></div>
+    <div class="legend">
+      <span><i class="sw guide"></i>guide tone (3rd&nbsp;/&nbsp;7th)</span>
+      <span><i class="sw colour"></i>colour tone</span>
+      <span><i class="sw cad"></i>ii&#8209;V&#8209;I</span>
+    </div>
+  </section>
+</main>
+
+<footer id="stats"></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.3/build/cjs/vexflow.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tone@14.8.49/build/Tone.js"></script>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
