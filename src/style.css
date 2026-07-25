@@ -65,6 +65,16 @@ select:focus{outline:3px solid var(--orange);outline-offset:1px}
   font-weight:600;color:var(--ink);
 }
 
+.seg{display:flex;border:2px solid var(--ink)}
+.seg button{
+  cursor:pointer; background:var(--cream); color:var(--ink);
+  border:none; border-right:2px solid var(--ink); border-radius:0;
+  padding:8px 15px; font-family:inherit;
+  font-size:.66rem; font-weight:700; letter-spacing:.1em; text-transform:uppercase;
+}
+.seg button:last-child{border-right:none}
+.seg button.on{background:var(--ink);color:var(--cream)}
+
 .play{
   display:flex;align-items:center;gap:9px;cursor:pointer;
   background:var(--orange); color:var(--ink);

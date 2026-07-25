@@ -8,6 +8,7 @@ const $ = (id) => document.getElementById(id);
 let songs = [];
 let state = { song: null, shift: 0, chords: [], line: [], cadences: [], rows: [] };
 let playing = false;
+let view = 'notes';   // 'notes' | 'symbols'
 
 /* ------------------------------------------------------------------ data */
 
@@ -21,8 +22,24 @@ async function boot() {
   $('showUnresolved').onchange = render;
   $('showAllTones').onchange = render;
   $('play').onclick = togglePlay;
+  $('viewNotes').onclick = () => setView('notes');
+  $('viewSymbols').onclick = () => setView('symbols');
 
   load(0);
+}
+
+function setView(v) {
+  view = v;
+  $('viewNotes').classList.toggle('on', v === 'notes');
+  $('viewSymbols').classList.toggle('on', v === 'symbols');
+  $('staff').hidden = v !== 'notes';
+  $('chart').hidden = v !== 'symbols';
+  $('hintNotes').hidden = v !== 'notes';
+  $('hintSymbols').hidden = v !== 'symbols';
+  // The staff needs a real width to lay out, so redraw when it becomes visible.
+  if (v === 'notes' && state.chords.length) {
+    drawStaff(state.chords, state.line, state.rows, state.byBar, state.voices);
+  }
 }
 
 function load(i) {
@@ -154,7 +171,9 @@ function render() {
   }).join('');
 
   state.byBar = byBar; state.voices = voices;
-  drawStaff(chords, line, rows, byBar, voices);
+  if (view === 'notes') drawStaff(chords, line, rows, byBar, voices);
+
+  $('tuneTitle').textContent = song.title;
 
   const guides = line.filter((n) => n.degree === 3 || n.degree === 7).length;
   $('stats').textContent =
@@ -187,7 +206,8 @@ function staffNotes(chord, vlMidi, showAll, voices) {
 // Beat split for measures holding more than one chord.
 const DURATIONS = { 1: ['w'], 2: ['h', 'h'], 3: ['h', 'q', 'q'], 4: ['q', 'q', 'q', 'q'] };
 
-const CLEF_W = 44;   // space the treble clef eats on the first line
+const CLEF_W = 44;   // space reserved for the clef in every row's first measure
+const NOTE_PAD = 10; // fixed gap from barline to first notehead
 
 function drawStaff(chords, line, rows, byBar, voices) {
   const host = $('staff');
@@ -211,15 +231,21 @@ function drawStaff(chords, line, rows, byBar, voices) {
     const y = r * rowH + 6;
 
     row.forEach((bi, m) => {
-      // Rows after the first carry no clef, so shift them right by the clef
-      // width to keep every barline vertically aligned down the page.
-      const x = left + CLEF_W + m * measW - (r === 0 && m === 0 ? CLEF_W : 0);
-      const w = measW + (r === 0 && m === 0 ? CLEF_W : 0);
+      // Every row spans the same x range so the staff is one fixed length with
+      // or without the clef. Clef space is reserved in the first measure of
+      // *every* row, drawn only on the first, so barlines line up down the page.
+      const first = m === 0;
+      const x = left + m * measW + (first ? 0 : CLEF_W);
+      const w = measW + (first ? CLEF_W : 0);
 
       const stave = new Stave(x, y, w);
-      if (r === 0 && m === 0) stave.addClef('treble');
-      stave.setBegBarType(m === 0 ? Barline.type.SINGLE : Barline.type.NONE);
+      if (r === 0 && first) stave.addClef('treble');
+      stave.setBegBarType(first ? Barline.type.SINGLE : Barline.type.NONE);
       stave.setEndBarType(Barline.type.SINGLE);
+      // Pin where notes begin rather than letting the formatter decide. Without
+      // this the offset drifts with each measure's accidentals and labels, so
+      // the first chord of a measure never lines up with the one above it.
+      stave.setNoteStartX(x + (first ? CLEF_W : 0) + NOTE_PAD);
       stave.setContext(ctx).draw();
 
       const idxs = byBar.get(bi) ?? [];
@@ -260,7 +286,10 @@ function drawStaff(chords, line, rows, byBar, voices) {
 
       const voice = new Voice({ num_beats: 4, beat_value: 4 });
       voice.addTickables(notes);
-      new Formatter().joinVoices([voice]).format([voice], w - 24);
+      // Format against the space after the pinned note start, so a lone whole
+      // note and the first of two half notes both begin at the same offset.
+      const usable = stave.getX() + w - stave.getNoteStartX() - 12;
+      new Formatter().joinVoices([voice]).format([voice], Math.max(usable, 24));
       voice.draw(ctx, stave);
 
       notes.forEach((sn) => {
@@ -345,7 +374,7 @@ function stop() {
 }
 
 window.addEventListener('resize', () => {
-  if (state.chords.length)
+  if (view === 'notes' && state.chords.length)
     drawStaff(state.chords, state.line, state.rows, state.byBar, state.voices);
 });
 if ('serviceWorker' in navigator) {

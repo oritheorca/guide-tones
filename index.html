@@ -43,6 +43,13 @@
     <input type="checkbox" id="showAllTones">
     <span>All chord tones</span>
   </label>
+  <div class="ctl">
+    <span>View</span>
+    <div class="seg" role="group">
+      <button id="viewNotes" class="on" type="button">Notes</button>
+      <button id="viewSymbols" type="button">Symbols</button>
+    </div>
+  </div>
   <button id="play" class="play">
     <span class="glyph">&#9654;</span><span class="label">Play Line</span>
   </button>
@@ -50,25 +57,22 @@
 
 <main>
   <section class="panel">
-    <h2>The Line</h2>
-    <p class="hint">
-      The two guide tones of each chord, the 3rd and the 7th, laid out measure
-      by measure. Each voice moves by at most a whole step, so the stacking
-      flips between 3&#8209;over&#8209;7 and 7&#8209;over&#8209;3 as the changes
-      move. The note the voice&nbsp;leading takes is drawn in red.
+    <h2 id="tuneTitle">Chart</h2>
+    <p class="hint" id="hintNotes">
+      The two guide tones of each chord, the 3rd and the 7th, four measures to a
+      line. Each voice moves by at most a whole step, so the stacking flips
+      between 3&#8209;over&#8209;7 and 7&#8209;over&#8209;3 as the changes move.
+      The note the voice&nbsp;leading takes is drawn in red.
+    </p>
+    <p class="hint" id="hintSymbols" hidden>
+      Four measures to a line. Each new section starts at the left, and the
+      voice&#8209;leading note is printed under each chord.
     </p>
     <div id="staff" class="staff"></div>
-  </section>
-
-  <section class="panel">
-    <h2>Changes</h2>
-    <p class="hint">
-      Four measures to a line. Each new section starts at the left.
-    </p>
-    <div id="chart" class="chart"></div>
+    <div id="chart" class="chart" hidden></div>
     <div class="legend">
-      <span><i class="sw guide"></i>guide tone (3rd&nbsp;/&nbsp;7th)</span>
-      <span><i class="sw colour"></i>colour tone</span>
+      <span><i class="sw guide"></i>voice&#8209;leading note</span>
+      <span><i class="sw colour"></i>other guide tone</span>
       <span><i class="sw cad"></i>ii&#8209;V&#8209;I</span>
     </div>
   </section>
